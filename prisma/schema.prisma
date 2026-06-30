@@ -1,0 +1,184 @@
+// Custodial crypto-to-fiat MVP schema (Solana devnet, single-chain scope)
+// learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  wallet     Wallet?
+  balances   Balance[]
+  ledger     LedgerEntry[]
+  deposits   DepositTx[]
+  payouts    PayoutTx[]
+  fiatTxs    FiatTx[]
+
+  @@map("users")
+}
+
+enum WalletType {
+  DEPOSIT
+  TREASURY
+}
+
+model Wallet {
+  id                  String     @id @default(cuid())
+  userId              String?    @unique // null for the singleton TREASURY wallet
+  user                User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type                WalletType
+  address             String     @unique
+  encryptedSecretKey  String     // AES-256-GCM ciphertext, base64
+  iv                  String     // base64
+  authTag             String     // base64
+  lastScannedSignature String?   // cursor for deposit scanning
+  createdAt           DateTime   @default(now())
+
+  sweeps SweepTx[]
+
+  @@map("wallets")
+}
+
+model Balance {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset     String   // e.g. "MUSDC"
+  available Decimal  @default(0) @db.Decimal(20, 6)
+  pending   Decimal  @default(0) @db.Decimal(20, 6)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, asset])
+  @@map("balances")
+}
+
+enum LedgerEntryType {
+  DEPOSIT
+  PAYOUT_HOLD
+  PAYOUT_CONFIRMED
+  PAYOUT_REFUND
+  FIAT_ONRAMP
+  FIAT_OFFRAMP
+}
+
+model LedgerEntry {
+  id           String          @id @default(cuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         LedgerEntryType
+  asset        String
+  amount       Decimal         @db.Decimal(20, 6) // signed: positive = credit, negative = debit
+  balanceAfter Decimal         @db.Decimal(20, 6) // available balance after this entry
+  referenceId  String?         // DepositTx/PayoutTx/FiatTx id this entry relates to
+  createdAt    DateTime        @default(now())
+
+  @@map("ledger_entries")
+}
+
+enum DepositStatus {
+  DETECTED
+  CREDITED
+  FAILED
+}
+
+model DepositTx {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  walletId  String
+  signature String        @unique
+  asset     String
+  amount    Decimal       @db.Decimal(20, 6)
+  status    DepositStatus @default(DETECTED)
+  createdAt DateTime      @default(now())
+
+  @@map("deposit_transactions")
+}
+
+enum SweepStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+model SweepTx {
+  id           String      @id @default(cuid())
+  walletId     String
+  wallet       Wallet      @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  toAddress    String
+  asset        String
+  amount       Decimal     @db.Decimal(20, 6)
+  signature    String?
+  status       SweepStatus @default(PENDING)
+  errorMessage String?
+  retryCount   Int         @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@map("sweep_transactions")
+}
+
+enum PayoutStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+model PayoutTx {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toAddress    String
+  asset        String
+  amount       Decimal      @db.Decimal(20, 6)
+  signature    String?
+  status       PayoutStatus @default(PENDING)
+  errorMessage String?
+  retryCount   Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@map("payout_transactions")
+}
+
+enum FiatDirection {
+  ONRAMP
+  OFFRAMP
+}
+
+enum FiatStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model FiatTx {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  direction     FiatDirection
+  amountFiat    Decimal       @db.Decimal(20, 2)
+  currency      String        @default("USD")
+  asset         String        @default("MUSDC")
+  amountCrypto  Decimal       @db.Decimal(20, 6)
+  status        FiatStatus    @default(PENDING)
+  providerRef   String        @unique
+  errorMessage  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@map("fiat_transactions")
+}

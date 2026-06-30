@@ -1,0 +1,257 @@
+{
+  "info": {
+    "name": "Cryptofiat",
+    "description": "Custodial crypto-to-fiat MVP on Solana devnet. Set the baseUrl variable, then run Register/Login first — the auth requests auto-populate {{token}} via a postresponse script.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "depositAddress", "value": "" },
+    { "key": "payoutId", "value": "" },
+    { "key": "fiatTxId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.token) { pm.collectionVariables.set('token', body.token); }",
+                  "if (body.depositAddress) { pm.collectionVariables.set('depositAddress', body.depositAddress); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"correct-horse-battery-staple\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.token) { pm.collectionVariables.set('token', body.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"correct-horse-battery-staple\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Get current user",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wallet",
+      "item": [
+        {
+          "name": "Get wallet + balances",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/wallet"
+          }
+        },
+        {
+          "name": "Force deposit scan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/wallet/scan"
+          }
+        },
+        {
+          "name": "Transaction history",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/wallet/transactions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payout",
+      "item": [
+        {
+          "name": "Request payout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.payout && body.payout.id) { pm.collectionVariables.set('payoutId', body.payout.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toAddress\": \"REPLACE_WITH_A_DEVNET_ADDRESS\",\n  \"amount\": 10\n}"
+            },
+            "url": "{{baseUrl}}/api/payout"
+          }
+        },
+        {
+          "name": "List my payouts",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/payout"
+          }
+        },
+        {
+          "name": "Get payout by id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/payout/{{payoutId}}"
+          }
+        },
+        {
+          "name": "Insufficient balance (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toAddress\": \"REPLACE_WITH_A_DEVNET_ADDRESS\",\n  \"amount\": 999999999\n}"
+            },
+            "url": "{{baseUrl}}/api/payout"
+          }
+        },
+        {
+          "name": "Invalid address (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toAddress\": \"not-a-real-address\",\n  \"amount\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/payout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fiat (mocked)",
+      "item": [
+        {
+          "name": "Initiate on-ramp",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.fiatTransaction && body.fiatTransaction.id) { pm.collectionVariables.set('fiatTxId', body.fiatTransaction.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"amountFiat\": 50,\n  \"currency\": \"USD\"\n}" },
+            "url": "{{baseUrl}}/api/fiat/onramp"
+          }
+        },
+        {
+          "name": "Initiate off-ramp",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"amountFiat\": 20,\n  \"currency\": \"USD\"\n}" },
+            "url": "{{baseUrl}}/api/fiat/offramp"
+          }
+        },
+        {
+          "name": "List my fiat transactions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/fiat"
+          }
+        },
+        {
+          "name": "Get fiat transaction by id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/fiat/{{fiatTxId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Trigger sweep cycle",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/admin/sweep/run" }
+        },
+        {
+          "name": "List sweeps",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/sweep" }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        { "name": "Health check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } }
+      ]
+    }
+  ]
+}
